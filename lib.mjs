@@ -27,6 +27,8 @@ export function rollupResult(node) {
 
 // Every required context must be present AND green. A context that never ran
 // is missing, not passing: an empty rollup never qualifies.
+// When multiple nodes share a name (e.g. two CheckRun shards named "test"), ALL
+// of them must be ok — a later success does not erase an earlier failure.
 export function requiredContextsGreen(rollup, required) {
   if (!required || required.length === 0) {
     return { ok: false, missing: ["<no required contexts configured>"] };
@@ -34,7 +36,7 @@ export function requiredContextsGreen(rollup, required) {
   const byName = new Map();
   for (const node of rollup || []) {
     const { name, ok } = rollupResult(node);
-    if (name) byName.set(name, ok);
+    if (name) byName.set(name, (byName.get(name) ?? true) && ok);
   }
   const missing = required.filter((ctx) => byName.get(ctx) !== true);
   return { ok: missing.length === 0, missing };
@@ -55,16 +57,33 @@ export function verdictFromRuns(runs, headSha, workflowPath) {
   return { ok: true, why: `verdict run ${latest.id} succeeded` };
 }
 
-// A STOP comment from a trusted author at or after the latest commit halts landing.
-export function hasTrustedStop(comments, commits) {
-  const lastCommitAt = (commits || [])
-    .map((c) => new Date(c.committedDate || c.authoredDate || 0).getTime())
-    .reduce((a, b) => Math.max(a, b), 0);
-  return (comments || []).some((c) => {
-    if (!/\bSTOP\b/.test((c.body || "").trim())) return false;
-    if (!TRUSTED_ASSOC.has((c.authorAssociation || "").toUpperCase())) return false;
-    return new Date(c.createdAt || 0).getTime() >= lastCommitAt;
-  });
+// A STOP comment from a trusted author halts landing unless a trusted /land
+// comment appears strictly after it. This avoids relying on author-controlled
+// commit dates (committedDate/authoredDate) as a time anchor, which could be
+// set to a future date to suppress any STOP. The only timestamps compared here
+// are comment createdAt values, which are assigned by GitHub's servers.
+// If timestamps are missing or unreadable, we fail closed (treat as STOP active).
+export function hasTrustedStop(comments, _commits) {
+  const trusted = (c) => TRUSTED_ASSOC.has((c.authorAssociation || "").toUpperCase());
+  const ts = (c) => new Date(c.createdAt || 0).getTime();
+
+  // Find the latest trusted STOP, if any.
+  let lastStop = -Infinity;
+  for (const c of comments || []) {
+    if (!trusted(c)) continue;
+    if (!/\bSTOP\b/.test((c.body || "").trim())) continue;
+    const t = ts(c);
+    if (t > lastStop) lastStop = t;
+  }
+  if (lastStop === -Infinity) return false; // no trusted STOP at all
+
+  // A trusted /land command (trimmed body starts with "/land") strictly after the
+  // last STOP clears it. Requires the "/land" token to avoid false clears from
+  // comments that merely contain the word "land" (e.g. "please don't land this").
+  const cleared = (comments || []).some(
+    (c) => trusted(c) && /^\/land(\s|$)/.test((c.body || "").trim()) && ts(c) > lastStop,
+  );
+  return !cleared;
 }
 
 // Cheap gates, checked before any API call. Returns null when the PR passes them,

@@ -16,7 +16,7 @@ All of these must hold:
 - it is not a draft, and GitHub reports it `MERGEABLE`;
 - **every** context in `required-contexts` is present and green. A check that never ran counts as missing, not passing;
 - if `verdict-workflow` is set, that workflow's latest `pull_request_target` run for the PR's head commit succeeded. A plain commit status can be posted by any workflow token, but `pull_request_target` runs come from the base branch, so PR code can't forge them;
-- no repo owner, member or collaborator has commented `STOP` since the latest commit.
+- no repo owner, member or collaborator has commented `STOP`, unless a trusted author has since commented `/land` to clear it.
 
 The merge is pinned to the head commit it checked (`--match-head-commit`), so a
 push that arrives mid-sweep makes GitHub refuse the merge instead of landing an
