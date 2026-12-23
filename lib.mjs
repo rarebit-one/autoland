@@ -77,9 +77,11 @@ export function hasTrustedStop(comments, _commits) {
   }
   if (lastStop === -Infinity) return false; // no trusted STOP at all
 
-  // A trusted /land comment strictly after the last STOP clears it.
+  // A trusted /land command (trimmed body starts with "/land") strictly after the
+  // last STOP clears it. Requires the "/land" token to avoid false clears from
+  // comments that merely contain the word "land" (e.g. "please don't land this").
   const cleared = (comments || []).some(
-    (c) => trusted(c) && /\bland\b/i.test((c.body || "").trim()) && ts(c) > lastStop,
+    (c) => trusted(c) && /^\/land(\s|$)/.test((c.body || "").trim()) && ts(c) > lastStop,
   );
   return !cleared;
 }

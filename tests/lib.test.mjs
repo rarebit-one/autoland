@@ -141,6 +141,15 @@ test("STOP: untrusted /land after STOP does not clear it", () => {
   assert.equal(hasTrustedStop(comments, [commit]), true);
 });
 
+test("STOP: trusted comment containing 'land' word does not clear (fail-open regression)", () => {
+  // "please don't land this yet" and "Landing blocked" contain the word 'land'
+  // but are not the /land command — they must not clear the STOP.
+  const stopAt = { body: "STOP", authorAssociation: "OWNER", createdAt: "2026-09-24T10:00:00Z" };
+  const after = (body) => ({ body, authorAssociation: "OWNER", createdAt: "2026-09-24T11:00:00Z" });
+  assert.equal(hasTrustedStop([stopAt, after("please don't land this yet")], [commit]), true);
+  assert.equal(hasTrustedStop([stopAt, after("Landing blocked")], [commit]), true);
+});
+
 const opts = { label: "auto-land", holdLabels: ["hold", "no-auto-land"] };
 const pr = (over) => ({ labels: [{ name: "auto-land" }], isDraft: false, mergeable: "MERGEABLE", ...over });
 test("preflight: only labelled, non-draft, unheld, mergeable PRs pass", () => {
